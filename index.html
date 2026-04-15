@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MCWC Nash Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.9/babel.min.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#f8fafc;color:#111827;-webkit-font-smoothing:antialiased}
+::placeholder{color:#9ca3af}
+textarea:focus,input:focus{outline:none}
+pre{margin:0}
+button{font-family:inherit}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.4}}
+@keyframes spin{to{transform:rotate(360deg)}}
+.pulse{animation:pulse 1.5s infinite}
+.spin{animation:spin 1s linear infinite}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const {useState,useMemo,useRef,useEffect,useCallback}=React;
+
+// ════════════════════════════════════════════════════════════════
+// DATA
+// ════════════════════════════════════════════════════════════════
+const CALLS=[
+{id:"c1",date:"2026-04-14T16:50:00",duration:38,messages:7,status:"Successful",endedBy:"Remote party ended call",caller:"+16157159290",callerName:null,cost:291,summary:"Caller needed a mailbox key. Nash informed them it couldn't directly assist with keys and offered to transfer to a team member. Caller agreed, transfer was initiated but abandoned as the call ended.",category:"facilities",tags:["transfer-attempted","mailbox"],outcome:"transfer",rating:4,notes:"Nash correctly identified it couldn't help with physical keys and offered transfer."},
+{id:"c2",date:"2026-04-14T13:26:00",duration:6,messages:1,status:"Successful",endedBy:"Remote party ended call",caller:"Unknown",callerName:null,cost:50,summary:"Very short call — only 1 message. Caller likely hung up shortly after Nash's greeting.",category:"hangup",tags:["quick-hangup"],outcome:"abandoned",rating:3,notes:"Too short to evaluate. Caller may have realized they reached an AI."},
+{id:"c3",date:"2026-04-11T15:39:00",duration:12,messages:1,status:"Successful",endedBy:"Remote party ended call",caller:"Unknown",callerName:null,cost:80,summary:"Short call with only 1 message. Caller hung up quickly after Nash's greeting.",category:"hangup",tags:["quick-hangup"],outcome:"abandoned",rating:3,notes:"Quick hangup pattern."},
+{id:"c4",date:"2026-04-11T15:35:00",duration:77,messages:9,status:"Successful",endedBy:"Remote party ended call",caller:"Unknown",callerName:null,cost:500,summary:"Longer conversation with 9 messages over 1:17. Engaged caller.",category:"inquiry",tags:["needs-review"],outcome:"resolved",rating:3,notes:"Needs detailed transcript review."},
+{id:"c5",date:"2026-04-11T15:33:00",duration:38,messages:7,status:"Successful",endedBy:"Remote party ended call",caller:"Unknown",callerName:null,cost:290,summary:"7-message conversation over 38 seconds.",category:"inquiry",tags:["needs-review"],outcome:"resolved",rating:3,notes:"Needs detailed transcript review."},
+{id:"c6",date:"2026-04-10T13:59:00",duration:44,messages:11,status:"Successful",endedBy:"Call was transferred",caller:"+13027574604",callerName:"Podcast Guest",cost:337,summary:"Caller asked for 'Jeff' then corrected to 'Robert Hartline.' Here to record a podcast. Nash confirmed and successfully transferred the call to Robert.",category:"transfer",tags:["transfer-success","podcast","visitor"],outcome:"transfer",rating:5,notes:"Excellent handling. Nash recovered from wrong name, confirmed purpose, and transferred smoothly."},
+{id:"c7",date:"2026-04-10T12:37:00",duration:49,messages:3,status:"Successful",endedBy:"Remote party ended call",caller:"+16153939691",callerName:null,cost:370,summary:"Caller asked about pricing. Nash provided all three options: Foundational ($199/mo), Edgehill Only ($149/mo), and Day Pass ($25). Caller hung up after receiving info.",category:"pricing",tags:["pricing-inquiry","membership","potential-lead"],outcome:"info-provided",rating:3,notes:"Nash dumped all pricing in one long response. Could be more concise. Missed opportunity to capture lead."},
+{id:"c8",date:"2026-04-10T10:14:00",duration:0,messages:0,status:"No call",endedBy:"Hung up before conversation",caller:"Unknown",callerName:null,cost:0,summary:"No conversation — caller hung up before it started.",category:"no-call",tags:["no-call"],outcome:"no-call",rating:null,notes:"Nothing to evaluate."},
+{id:"c9",date:"2026-04-10T09:37:00",duration:170,messages:16,status:"Successful",endedBy:"Remote party ended call",caller:"+16155129701",callerName:"Tim Barrett",cost:1292,summary:"Tim Barrett called to leave a message for 'Emily M.' regarding scheduling. Nash took the message with detailed back-and-forth.",category:"message",tags:["message-taken","scheduling","staff-message"],outcome:"message-taken",rating:4,notes:"Good message-taking. Need a system to deliver messages to staff."},
+{id:"c10",date:"2026-04-10T08:24:00",duration:61,messages:5,status:"Successful",endedBy:"Remote party ended call",caller:"+13369682954",callerName:"Robocall",cost:464,summary:"Robocall/spam about QuickBooks support. Automated message asked Nash to press keys. Nash explained it can't process key presses.",category:"spam",tags:["spam","robocall","quickbooks"],outcome:"spam",rating:2,notes:"Wasted 464 credits on spam. Nash should detect and end robocalls quickly."},
+{id:"c11",date:"2026-04-09T06:53:00",duration:41,messages:9,status:"Successful",endedBy:"Remote party ended call",caller:"Unknown",callerName:null,cost:320,summary:"9-message conversation over 41 seconds.",category:"inquiry",tags:["needs-review"],outcome:"resolved",rating:3,notes:"Needs detailed transcript review."},
+{id:"c12",date:"2026-04-08T10:45:00",duration:35,messages:7,status:"Successful",endedBy:"Remote party ended call",caller:"Unknown",callerName:null,cost:270,summary:"7-message conversation over 35 seconds.",category:"inquiry",tags:["needs-review"],outcome:"resolved",rating:3,notes:"Needs transcript review."},
+{id:"c13",date:"2026-04-08T10:29:00",duration:0,messages:0,status:"No call",endedBy:"Hung up before conversation",caller:"Unknown",callerName:null,cost:0,summary:"No conversation — caller hung up before it started.",category:"no-call",tags:["no-call"],outcome:"no-call",rating:null,notes:"Nothing to evaluate."},
+{id:"c14",date:"2026-04-08T10:09:00",duration:9,messages:1,status:"Successful",endedBy:"Remote party ended call",caller:"Unknown",callerName:null,cost:50,summary:"Very short — only Nash's greeting before caller hung up.",category:"hangup",tags:["quick-hangup"],outcome:"abandoned",rating:3,notes:"Quick hangup pattern."},
+{id:"c15",date:"2026-04-08T07:42:00",duration:46,messages:3,status:"Successful",endedBy:"Remote party ended call",caller:"Unknown",callerName:null,cost:300,summary:"3-message call over 46 seconds.",category:"inquiry",tags:["needs-review"],outcome:"resolved",rating:3,notes:"Needs transcript review."},
+{id:"c16",date:"2026-04-08T07:38:00",duration:56,messages:6,status:"Successful",endedBy:"Remote party ended call",caller:"Unknown",callerName:null,cost:380,summary:"6-message call over 56 seconds.",category:"inquiry",tags:["needs-review"],outcome:"resolved",rating:3,notes:"Needs transcript review."},
+{id:"c17",date:"2026-04-07T19:37:00",duration:11,messages:1,status:"Successful",endedBy:"Remote party ended call",caller:"Unknown",callerName:null,cost:60,summary:"Very short after-hours call. Only 1 message.",category:"hangup",tags:["quick-hangup","after-hours"],outcome:"abandoned",rating:3,notes:"After-hours call that didn't engage."},
+{id:"c18",date:"2026-04-06T07:13:00",duration:96,messages:15,status:"Successful",endedBy:"Remote party ended call",caller:"Unknown",callerName:null,cost:800,summary:"Detailed 15-message conversation over 1:36. One of the longer calls.",category:"inquiry",tags:["needs-review","long-call"],outcome:"resolved",rating:3,notes:"Needs transcript review. Long conversation suggests engaged caller."}
+];
+
+const CATEGORIES={"all":{l:"All Calls",c:"#6366f1"},"transfer":{l:"Transfers",c:"#3b82f6"},"pricing":{l:"Pricing",c:"#10b981"},"message":{l:"Messages",c:"#f59e0b"},"inquiry":{l:"Inquiries",c:"#8b5cf6"},"spam":{l:"Spam",c:"#ef4444"},"hangup":{l:"Hangups",c:"#9ca3af"},"no-call":{l:"No Call",c:"#d1d5db"},"facilities":{l:"Facilities",c:"#06b6d4"}};
+
+const SUGGESTIONS=[
+{id:1,issue:"Pricing responses too long",priority:"high",desc:"Nash dumps all 3 pricing tiers in one response. Callers may get overwhelmed.",suggestion:"Update prompt: Start with a brief summary — 'Memberships start at $149/month, day passes are $25.' Then ask which interests them.",status:"open"},
+{id:2,issue:"No spam call detection",priority:"high",desc:"Nash engages with robocalls, wasting credits (464 on one QuickBooks spam call).",suggestion:"Add to prompt: If you detect a robocall/IVR, say 'This is an AI assistant. We're not interested.' and end the call.",status:"open"},
+{id:3,issue:"No SMS follow-up for leads",priority:"medium",desc:"Pricing callers hang up without a follow-up. No signup link sent.",suggestion:"Set up Twilio SMS webhook so Nash can text callers a signup link after pricing conversations.",status:"open"},
+{id:4,issue:"Message delivery not automated",priority:"medium",desc:"Messages taken by Nash have no automated delivery to staff.",suggestion:"Add email/Slack notification tool so messages are forwarded to the right person.",status:"open"},
+{id:5,issue:"Quick hangups after AI greeting",priority:"low",desc:"4 calls (22%) ended within seconds. Callers may not want to talk to AI.",suggestion:"Make Nash's greeting shorter and more human-sounding. Consider not saying 'virtual assistant.'",status:"open"}
+];
+
+// ════════════════════════════════════════════════════════════════
+// HELPERS
+// ════════════════════════════════════════════════════════════════
+const fmt=s=>{if(!s)return"0:00";const m=Math.floor(s/60),sec=s%60;return m+":"+String(sec).padStart(2,"0")};
+const fmtDate=d=>new Date(d).toLocaleDateString("en-US",{month:"short",day:"numeric"});
+const fmtTime=d=>new Date(d).toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"});
+const fmtPhone=p=>{if(!p||p==="Unknown")return"Unknown";const c=p.replace(/\D/g,"");return c.length===11&&c[0]==="1"?`(${c.slice(1,4)}) ${c.slice(4,7)}-${c.slice(7)}`:p};
+
+function convertToPromptUpdate(text){
+  const t=text.toLowerCase();
+  if(t.includes("price")||t.includes("pricing")||t.includes("cost")||t.includes("membership"))return{section:"Pricing Responses",current:"Nash lists all three pricing tiers in a single long response.",change:"Start with a brief summary, then ask which option interests them before giving details.",snippet:"## Pricing Responses\nWhen asked about pricing, give a SHORT summary first:\n- \"Memberships start at $149/month, day passes are $25.\"\n- Ask which option interests them BEFORE the full breakdown.\n- Only list all tiers if asked for the complete rundown.",confidence:.9};
+  if(t.includes("spam")||t.includes("robocall")||t.includes("hang up")||t.includes("automated"))return{section:"Spam Call Handling",current:"Nash engages with robocalls and tries to respond to automated prompts.",change:"Detect automated messages and end the call quickly.",snippet:"## Spam / Robocall Detection\nIf you detect a pre-recorded message, IVR prompt, or robocall:\n- Say: \"This is an AI assistant for Music City Work Club. We're not interested.\"\n- End the call immediately.\n- Do NOT engage with \"press 1\" or \"press 2\" prompts.",confidence:.92};
+  if(t.includes("transfer")||t.includes("connect")||t.includes("robert"))return{section:"Call Transfer Rules",current:"Nash transfers after confirming purpose.",change:"Update transfer behavior: "+text,snippet:"## Transfer Rules\nTransfer to Robert at (615) 394-6699 when:\n- Caller asks for Robert by name\n- Caller has an appointment or is arriving\n- Request needs human judgment (keys, access, etc.)\n[Custom: \""+text+"\"]",confidence:.75};
+  if(t.includes("greeting")||t.includes("hello")||t.includes("intro")||t.includes("shorter"))return{section:"Greeting",current:"Nash says: 'Hi, thanks for calling Music City Work Club! I'm Nash, our virtual assistant. How can I help you today?'",change:"Make the greeting shorter and more natural.",snippet:"## Greeting\nKeep it short and warm:\n- \"Hey, thanks for calling Music City Work Club! How can I help?\"\n- Do NOT say \"virtual assistant\" or \"AI\" unless asked.\n[Custom: \""+text+"\"]",confidence:.8};
+  if(t.includes("message")||t.includes("voicemail"))return{section:"Message Taking",current:"Nash takes messages and confirms details.",change:"Update message handling: "+text,snippet:"## Message Taking\nWhen taking messages:\n- Get caller's name and number first\n- Ask who the message is for\n- Confirm the message back\n- Let them know it will be delivered\n[Custom: \""+text+"\"]",confidence:.7};
+  if(t.includes("mailbox")||t.includes("key")||t.includes("package"))return{section:"Facilities Requests",current:"Nash explains it can't help and offers to transfer.",change:"Transfer immediately for facility requests.",snippet:"## Facilities (Keys, Mail, Packages)\nFor mailbox keys, packages, or physical requests:\n- Transfer immediately to (615) 394-6699\n- Say: \"Let me connect you with someone who can help right away.\"\n[Custom: \""+text+"\"]",confidence:.8};
+  return{section:"Custom Instruction",current:"No specific current behavior identified.",change:text,snippet:"## Custom Rule\n\""+text+"\"\n\n// Convert this into a specific prompt section.",confidence:.5};
+}
+
+// ════════════════════════════════════════════════════════════════
+// ICONS (inline SVG to avoid dependency issues)
+// ════════════════════════════════════════════════════════════════
+const Icon=({d,size=16,color="#6b7280",fill="none",strokeWidth=2})=><svg width={size} height={size} viewBox="0 0 24 24" fill={fill} stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">{typeof d==="string"?<path d={d}/>:d}</svg>;
+const PhoneIcon=p=><Icon {...p} d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07 19.5 19.5 0 01-6-6 19.79 19.79 0 01-3.07-8.67A2 2 0 014.11 2h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L8.09 9.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z"/>;
+const ClockIcon=p=><Icon {...p} d={[<circle key="c" cx="12" cy="12" r="10"/>,<path key="p" d="M12 6v6l4 2"/>]}/>;
+const MsgIcon=p=><Icon {...p} d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/>;
+const StarIcon=({filled,size=14})=><svg width={size} height={size} viewBox="0 0 24 24" fill={filled?"#fbbf24":"none"} stroke={filled?"#fbbf24":"#d1d5db"} strokeWidth={2}><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>;
+const ChartIcon=p=><Icon {...p} d={[<path key="a" d="M18 20V10"/>,<path key="b" d="M12 20V4"/>,<path key="c" d="M6 20v-6"/>]}/>;
+const BulbIcon=p=><Icon {...p} d={[<path key="a" d="M9 18h6"/>,<path key="b" d="M10 22h4"/>,<path key="c" d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0018 8 6 6 0 006 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 019 14"/>]}/>;
+const MicIcon=p=><Icon {...p} d={[<path key="a" d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/>,<path key="b" d="M19 10v2a7 7 0 01-14 0v-2"/>,<line key="c" x1="12" y1="19" x2="12" y2="23"/>,<line key="d" x1="8" y1="23" x2="16" y2="23"/>]}/>;
+const CheckIcon=p=><Icon {...p} d="M20 6L9 17l-5-5"/>;
+const XIcon=p=><Icon {...p} d={[<line key="a" x1="18" y1="6" x2="6" y2="18"/>,<line key="b" x1="6" y1="6" x2="18" y2="18"/>]}/>;
+const AlertIcon=p=><Icon {...p} d={[<path key="a" d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/>,<line key="b" x1="12" y1="9" x2="12" y2="13"/>,<line key="c" x1="12" y1="17" x2="12.01" y2="17"/>]}/>;
+const ArrowUpIcon=p=><Icon {...p} d={[<line key="a" x1="7" y1="17" x2="17" y2="7"/>,<polyline key="b" points="7 7 17 7 17 17"/>]}/>;
+const CopyIcon=p=><Icon {...p} d={[<rect key="a" x="9" y="9" width="13" height="13" rx="2" ry="2"/>,<path key="b" d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/>]}/>;
+const SendIcon=p=><Icon {...p} d={[<line key="a" x1="22" y1="2" x2="11" y2="13"/>,<polygon key="b" points="22 2 15 22 11 13 2 9 22 2"/>]}/>;
+const SearchIcon=p=><Icon {...p} d={[<circle key="a" cx="11" cy="11" r="8"/>,<line key="b" x1="21" y1="21" x2="16.65" y2="16.65"/>]}/>;
+const ChevronDown=p=><Icon {...p} d="M6 9l6 6 6-6"/>;
+const ChevronUp=p=><Icon {...p} d="M18 15l-6-6-6 6"/>;
+const ArrowDown=p=><Icon {...p} d={[<line key="a" x1="12" y1="5" x2="12" y2="19"/>,<polyline key="b" points="19 12 12 19 5 12"/>]}/>;
+
+// ════════════════════════════════════════════════════════════════
+// APP
+// ════════════════════════════════════════════════════════════════
+function App(){
+  const [tab,setTab]=useState("calls");
+  const [expanded,setExpanded]=useState(null);
+  const [catFilter,setCatFilter]=useState("all");
+  const [search,setSearch]=useState("");
+  const [suggestions,setSuggestions]=useState(SUGGESTIONS);
+
+  // Trainer state
+  const [transcript,setTranscript]=useState("");
+  const [processing,setProcessing]=useState(false);
+  const [promptUpdate,setPromptUpdate]=useState(null);
+  const [trainHistory,setTrainHistory]=useState([
+    {id:1,section:"Pricing Responses",status:"approved",text:"Stop giving all three prices at once",time:"Apr 14, 3:22 PM"},
+    {id:2,section:"Spam Call Handling",status:"approved",text:"Hang up on robocalls instead of engaging",time:"Apr 14, 3:18 PM"},
+  ]);
+  const [queue,setQueue]=useState([]);
+  const [showQueue,setShowQueue]=useState(false);
+  const [isRecording,setIsRecording]=useState(false);
+  const [recTime,setRecTime]=useState(0);
+  const [audioLevel,setAudioLevel]=useState(0);
+  const timerRef=useRef(null);
+  const mediaRef=useRef(null);
+  const recogRef=useRef(null);
+  const audioCtxRef=useRef(null);
+  const animRef=useRef(null);
+
+  const filtered=useMemo(()=>CALLS.filter(c=>{
+    if(catFilter!=="all"&&c.category!==catFilter)return false;
+    if(search){const q=search.toLowerCase();return(c.summary||"").toLowerCase().includes(q)||(c.callerName||"").toLowerCase().includes(q)||(c.caller||"").includes(q)||c.tags.some(t=>t.includes(q))}
+    return true;
+  }),[catFilter,search]);
+
+  const stats=useMemo(()=>{
+    const actual=CALLS.filter(c=>c.category!=="no-call");
+    const dur=CALLS.reduce((s,c)=>s+c.duration,0);
+    const cost=CALLS.reduce((s,c)=>s+c.cost,0);
+    const rated=actual.filter(c=>c.rating!==null);
+    return{total:CALLS.length,actual:actual.length,dur,cost,avg:rated.length?(rated.reduce((s,c)=>s+c.rating,0)/rated.length).toFixed(1):"—",transfers:CALLS.filter(c=>c.outcome==="transfer").length,msgs:CALLS.filter(c=>c.outcome==="message-taken").length,spam:CALLS.filter(c=>c.category==="spam").length,hangups:CALLS.filter(c=>c.category==="hangup").length,avgDur:actual.length?Math.round(dur/actual.length):0};
+  },[]);
+
+  // Voice recording
+  const startRec=async()=>{
+    try{
+      const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+      mediaRef.current=stream;
+      audioCtxRef.current=new AudioContext();
+      const analyser=audioCtxRef.current.createAnalyser();
+      audioCtxRef.current.createMediaStreamSource(stream).connect(analyser);
+      analyser.fftSize=256;
+      const tick=()=>{const d=new Uint8Array(analyser.frequencyBinCount);analyser.getByteFrequencyData(d);setAudioLevel(d.reduce((a,b)=>a+b,0)/d.length/128);animRef.current=requestAnimationFrame(tick)};
+      tick();
+      const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+      if(SR){recogRef.current=new SR();recogRef.current.continuous=true;recogRef.current.interimResults=true;recogRef.current.lang="en-US";let f="";recogRef.current.onresult=e=>{let i="";for(let x=e.resultIndex;x<e.results.length;x++){if(e.results[x].isFinal)f+=e.results[x][0].transcript+" ";else i=e.results[x][0].transcript}setTranscript((f+i).trim())};recogRef.current.start()}
+      setIsRecording(true);setRecTime(0);setTranscript("");setPromptUpdate(null);
+      timerRef.current=setInterval(()=>setRecTime(p=>p+1),1000);
+    }catch(e){alert("Mic access needed. Use Type Mode instead.")}
+  };
+  const stopRec=()=>{
+    if(mediaRef.current)mediaRef.current.getTracks().forEach(t=>t.stop());
+    try{recogRef.current?.stop()}catch(e){}
+    if(animRef.current)cancelAnimationFrame(animRef.current);
+    try{audioCtxRef.current?.close()}catch(e){}
+    if(timerRef.current)clearInterval(timerRef.current);
+    setIsRecording(false);setAudioLevel(0);
+    setTimeout(()=>{if(transcript.trim()){setProcessing(true);setTimeout(()=>{setProcessing(false);setPromptUpdate(convertToPromptUpdate(transcript))},1200)}},200);
+  };
+  const handleTypeSubmit=()=>{if(!transcript.trim())return;setProcessing(true);setTimeout(()=>{setProcessing(false);setPromptUpdate(convertToPromptUpdate(transcript))},1000)};
+  const handleApprove=(snippet)=>{setQueue(q=>[...q,{...promptUpdate,snippet}]);setTrainHistory(h=>[{id:Date.now(),section:promptUpdate.section,status:"approved",text:transcript,time:new Date().toLocaleString("en-US",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})},...h]);setPromptUpdate(null);setTranscript("")};
+  const handleReject=()=>{setTrainHistory(h=>[{id:Date.now(),section:promptUpdate.section,status:"rejected",text:transcript,time:new Date().toLocaleString("en-US",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})},...h]);setPromptUpdate(null);setTranscript("")};
+
+  const [inputMode,setInputMode]=useState("type");
+
+  // ── Styles ──
+  const S={
+    header:{background:"rgba(255,255,255,0.92)",backdropFilter:"blur(10px)",borderBottom:"1px solid #e5e7eb",position:"sticky",top:0,zIndex:10},
+    headerInner:{maxWidth:960,margin:"0 auto",padding:"12px 24px",display:"flex",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:12},
+    logo:{width:40,height:40,borderRadius:12,background:"linear-gradient(135deg,#4f46e5,#7c3aed)",display:"flex",alignItems:"center",justifyContent:"center"},
+    tabs:{display:"flex",gap:2,background:"#f3f4f6",borderRadius:10,padding:3},
+    tab:(active)=>({display:"flex",alignItems:"center",gap:6,padding:"8px 16px",borderRadius:8,fontSize:13,fontWeight:600,border:"none",cursor:"pointer",background:active?"#fff":"transparent",color:active?"#4f46e5":"#6b7280",boxShadow:active?"0 1px 3px rgba(0,0,0,0.06)":"none"}),
+    body:{maxWidth:960,margin:"0 auto",padding:"24px 24px 48px"},
+    grid4:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(140px,1fr))",gap:12,marginBottom:24},
+    card:{background:"#fff",borderRadius:14,padding:"16px 18px",border:"1px solid #f3f4f6"},
+    stat:(c)=>({...{background:"#fff",borderRadius:14,padding:"16px 18px",borderLeft:`4px solid ${c}`,border:"1px solid #f3f4f6"}}),
+    filterBar:{display:"flex",alignItems:"center",gap:12,marginBottom:16,flexWrap:"wrap"},
+    searchBox:{flex:1,minWidth:200,position:"relative"},
+    searchInput:{width:"100%",padding:"10px 12px 10px 36px",borderRadius:12,border:"1px solid #e5e7eb",fontSize:13},
+    pill:(active,c)=>({fontSize:11,padding:"5px 12px",borderRadius:99,fontWeight:600,border:"none",cursor:"pointer",background:active?c:"#f3f4f6",color:active?"#fff":"#6b7280"}),
+    row:{background:"#fff",borderRadius:14,border:"1px solid #f3f4f6",marginBottom:8,overflow:"hidden",cursor:"pointer"},
+    rowInner:{padding:"14px 18px",display:"flex",alignItems:"center",gap:14},
+    dot:(c)=>({width:8,height:8,borderRadius:4,background:c,flexShrink:0}),
+    badge:(bg,fg)=>({fontSize:11,padding:"2px 10px",borderRadius:99,fontWeight:600,background:bg,color:fg}),
+    detailGrid:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:14,marginBottom:14},
+    detailLabel:{fontSize:11,fontWeight:600,color:"#9ca3af",textTransform:"uppercase",letterSpacing:.5,marginBottom:2},
+    tagChip:{fontSize:11,padding:"3px 10px",borderRadius:99,background:"#f3f4f6",color:"#6b7280",display:"inline-block",margin:"0 4px 4px 0"},
+  };
+
+  // ── Render ──
+  return <div style={{minHeight:"100vh",background:"linear-gradient(135deg,#f8fafc,#eef2ff)"}}>
+    {/* HEADER */}
+    <div style={S.header}>
+      <div style={S.headerInner}>
+        <div style={{display:"flex",alignItems:"center",gap:12}}>
+          <div style={S.logo}><PhoneIcon size={20} color="#fff"/></div>
+          <div>
+            <div style={{fontSize:16,fontWeight:700}}>Music City Work Club</div>
+            <div style={{fontSize:11,color:"#9ca3af"}}>Nash AI Dashboard — (615) 207-0000</div>
+          </div>
+        </div>
+        <div style={S.tabs}>
+          {[["calls","Call Log",PhoneIcon],["stats","Analytics",ChartIcon],["train","Train Nash",MicIcon],["improve","Suggestions",BulbIcon]].map(([id,label,Ic])=>
+            <button key={id} style={S.tab(tab===id)} onClick={()=>setTab(id)}><Ic size={14} color={tab===id?"#4f46e5":"#9ca3af"}/>{label}</button>
+          )}
+        </div>
+      </div>
+    </div>
+
+    <div style={S.body}>
+      {/* STATS BAR */}
+      <div style={{...S.grid4,gridTemplateColumns:"repeat(auto-fit,minmax(130px,1fr))"}}>
+        {[
+          ["Total Calls",stats.total,`${stats.actual} connected`,"#6366f1"],
+          ["Avg Duration",fmt(stats.avgDur),fmt(stats.dur)+" total","#3b82f6"],
+          ["Nash Rating",stats.avg,"out of 5","#f59e0b"],
+          ["Credits Used",stats.cost.toLocaleString(),"last 14 days","#10b981"],
+          ["Transfers",stats.transfers,stats.msgs+" messages","#8b5cf6"],
+          ["Spam",stats.spam,stats.hangups+" hangups","#ef4444"],
+        ].map(([label,val,sub,c])=><div key={label} style={S.stat(c)}>
+          <div style={{fontSize:11,fontWeight:600,color:"#9ca3af",textTransform:"uppercase",letterSpacing:.5,marginBottom:4}}>{label}</div>
+          <div style={{fontSize:22,fontWeight:700}}>{val}</div>
+          {sub&&<div style={{fontSize:11,color:"#d1d5db",marginTop:2}}>{sub}</div>}
+        </div>)}
+      </div>
+
+      {/* ═══ CALL LOG ═══ */}
+      {tab==="calls"&&<div>
+        <div style={S.filterBar}>
+          <div style={S.searchBox}>
+            <div style={{position:"absolute",left:12,top:"50%",transform:"translateY(-50%)"}}><SearchIcon size={14} color="#9ca3af"/></div>
+            <input style={S.searchInput} placeholder="Search calls..." value={search} onChange={e=>setSearch(e.target.value)}/>
+          </div>
+          <div style={{display:"flex",gap:4,flexWrap:"wrap"}}>
+            {Object.entries(CATEGORIES).map(([k,v])=>
+              <button key={k} style={S.pill(catFilter===k,v.c)} onClick={()=>setCatFilter(k)}>{v.l}</button>
+            )}
+          </div>
+        </div>
+        <div style={{fontSize:12,color:"#9ca3af",marginBottom:8}}>{filtered.length} calls — Apr 6–14, 2026</div>
+        {filtered.map(call=>{
+          const cat=CATEGORIES[call.category]||CATEGORIES.inquiry;
+          const open=expanded===call.id;
+          return <div key={call.id} style={{...S.row,boxShadow:open?"0 2px 8px rgba(0,0,0,0.04)":"none"}} onClick={()=>setExpanded(open?null:call.id)}>
+            <div style={S.rowInner}>
+              <div style={S.dot(cat.c)}/>
+              <div style={{flex:1,minWidth:0}}>
+                <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
+                  <span style={{fontSize:13,fontWeight:600}}>{fmtDate(call.date)}, {fmtTime(call.date)}</span>
+                  <span style={S.badge(cat.c+"18",cat.c)}>{cat.l}</span>
+                  {call.callerName&&<span style={{fontSize:12,color:"#6b7280",fontWeight:500}}>{call.callerName}</span>}
+                </div>
+                <p style={{fontSize:12,color:"#9ca3af",marginTop:4,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{call.summary}</p>
+              </div>
+              <div style={{display:"flex",alignItems:"center",gap:14,flexShrink:0,fontSize:12,color:"#9ca3af"}}>
+                <span style={{display:"flex",alignItems:"center",gap:4}}><ClockIcon size={12}/>{fmt(call.duration)}</span>
+                <span style={{display:"flex",alignItems:"center",gap:4}}><MsgIcon size={12}/>{call.messages}</span>
+                <div style={{display:"flex",gap:1}}>{[1,2,3,4,5].map(i=><StarIcon key={i} filled={call.rating!==null&&i<=call.rating} size={12}/>)}</div>
+                {open?<ChevronUp size={14}/>:<ChevronDown size={14}/>}
+              </div>
+            </div>
+            {open&&<div style={{padding:"0 18px 18px",borderTop:"1px solid #f9fafb",paddingTop:14}} onClick={e=>e.stopPropagation()}>
+              <div style={S.detailGrid}>
+                <div><div style={S.detailLabel}>Caller</div><div style={{fontSize:13}}>{fmtPhone(call.caller)}{call.callerName?` (${call.callerName})`:""}</div></div>
+                <div><div style={S.detailLabel}>How it ended</div><div style={{fontSize:13}}>{call.endedBy}</div></div>
+                <div><div style={S.detailLabel}>Cost</div><div style={{fontSize:13}}>{call.cost.toLocaleString()} credits</div></div>
+                <div><div style={S.detailLabel}>Outcome</div><div style={{fontSize:13,textTransform:"capitalize"}}>{call.outcome.replace(/-/g," ")}</div></div>
+              </div>
+              <div style={{marginBottom:14}}><div style={S.detailLabel}>Summary</div><p style={{fontSize:13,color:"#374151",lineHeight:1.6,marginTop:4}}>{call.summary}</p></div>
+              <div style={{marginBottom:14}}><div style={S.detailLabel}>Notes</div><p style={{fontSize:13,color:"#374151",lineHeight:1.6,marginTop:4}}>{call.notes}</p></div>
+              <div>{call.tags.map(t=><span key={t} style={S.tagChip}>{t}</span>)}</div>
+            </div>}
+          </div>;
+        })}
+        {filtered.length===0&&<div style={{textAlign:"center",padding:48,color:"#d1d5db"}}><PhoneIcon size={32} color="#d1d5db"/><p style={{marginTop:8}}>No calls match your filters</p></div>}
+      </div>}
+
+      {/* ═══ ANALYTICS ═══ */}
+      {tab==="stats"&&<div>
+        <h2 style={{fontSize:17,fontWeight:700,marginBottom:16}}>Calls by Day</h2>
+        <div style={{...S.card,padding:24,marginBottom:24}}>
+          {(()=>{
+            const days={};CALLS.forEach(c=>{const d=fmtDate(c.date);if(!days[d])days[d]={ok:0,spam:0,nc:0,total:0};days[d].total++;if(c.category==="spam")days[d].spam++;else if(c.category==="no-call")days[d].nc++;else days[d].ok++});
+            const dl=Object.entries(days).reverse();const mx=Math.max(...dl.map(([,d])=>d.total),1);
+            return <div style={{display:"flex",alignItems:"flex-end",gap:8,height:120}}>
+              {dl.map(([day,d])=><div key={day} style={{flex:1,display:"flex",flexDirection:"column",alignItems:"center",gap:4}}>
+                <div style={{width:"100%",display:"flex",flexDirection:"column",gap:2,height:`${(d.total/mx)*100}%`,minHeight:4}}>
+                  {d.ok>0&&<div style={{flex:d.ok,background:"#818cf8",borderRadius:3,minHeight:3}}/>}
+                  {d.spam>0&&<div style={{flex:d.spam,background:"#f87171",borderRadius:3,minHeight:3}}/>}
+                  {d.nc>0&&<div style={{flex:d.nc,background:"#d1d5db",borderRadius:3,minHeight:3}}/>}
+                </div>
+                <span style={{fontSize:10,color:"#9ca3af",fontWeight:500}}>{day}</span>
+                <span style={{fontSize:11,fontWeight:700,color:"#374151"}}>{d.total}</span>
+              </div>)}
+            </div>;
+          })()}
+          <div style={{display:"flex",gap:16,justifyContent:"center",marginTop:16}}>
+            {[["Successful","#818cf8"],["Spam","#f87171"],["No Call","#d1d5db"]].map(([l,c])=><div key={l} style={{display:"flex",alignItems:"center",gap:6,fontSize:11,color:"#6b7280"}}><div style={{width:12,height:12,borderRadius:3,background:c}}/>{l}</div>)}
+          </div>
+        </div>
+
+        <h2 style={{fontSize:17,fontWeight:700,marginBottom:16}}>Outcomes</h2>
+        <div style={{...S.grid4,gridTemplateColumns:"repeat(auto-fit,minmax(150px,1fr))",marginBottom:24}}>
+          {[["Info Provided",CALLS.filter(c=>c.outcome==="info-provided").length,"#10b981"],["Transferred",CALLS.filter(c=>c.outcome==="transfer").length,"#3b82f6"],["Message Taken",CALLS.filter(c=>c.outcome==="message-taken").length,"#f59e0b"],["Resolved",CALLS.filter(c=>c.outcome==="resolved").length,"#8b5cf6"],["Abandoned",CALLS.filter(c=>c.outcome==="abandoned").length,"#9ca3af"],["Spam",CALLS.filter(c=>c.outcome==="spam").length,"#ef4444"],["No Call",CALLS.filter(c=>c.outcome==="no-call").length,"#d1d5db"]].map(([l,n,c])=>
+            <div key={l} style={{...S.card,display:"flex",alignItems:"center",gap:12}}>
+              <div style={{width:40,height:40,borderRadius:10,background:c+"18",display:"flex",alignItems:"center",justifyContent:"center"}}><div style={{width:12,height:12,borderRadius:6,background:c}}/></div>
+              <div><div style={{fontSize:20,fontWeight:700}}>{n}</div><div style={{fontSize:11,color:"#9ca3af"}}>{l}</div></div>
+            </div>
+          )}
+        </div>
+
+        <h2 style={{fontSize:17,fontWeight:700,marginBottom:16}}>Key Insights</h2>
+        <div style={{...S.card,padding:24}}>
+          {[
+            ["18 calls in 9 days since launch","Average of 2 calls per day. Activity is growing.","#6366f1"],
+            ["22% of calls are quick hangups","4 callers hung up within seconds. The AI greeting may be turning people away.","#f59e0b"],
+            ["~4,600 credits used in 14 days","464 credits (10%) wasted on a single spam call. Spam detection would save costs.","#10b981"],
+            ["Transfers work well","2 successful transfers to Robert. Nash handles name corrections and confirms purpose.","#3b82f6"],
+          ].map(([title,desc,c],i)=><div key={i} style={{display:"flex",gap:12,padding:"12px 0",borderBottom:i<3?"1px solid #f9fafb":"none"}}>
+            <div style={{width:8,height:8,borderRadius:4,background:c,marginTop:5,flexShrink:0}}/>
+            <div><div style={{fontSize:13,fontWeight:600}}>{title}</div><div style={{fontSize:12,color:"#9ca3af",marginTop:2}}>{desc}</div></div>
+          </div>)}
+        </div>
+      </div>}
+
+      {/* ═══ TRAIN NASH ═══ */}
+      {tab==="train"&&<div>
+        {/* Queue */}
+        {queue.length>0&&<div style={{marginBottom:20}}>
+          <button onClick={()=>setShowQueue(!showQueue)} style={{display:"flex",alignItems:"center",gap:6,fontSize:12,fontWeight:600,padding:"8px 16px",borderRadius:10,background:"#eef2ff",color:"#4f46e5",border:"none",cursor:"pointer",marginBottom:8}}>
+            <SendIcon size={12} color="#4f46e5"/>{queue.length} approved update{queue.length>1?"s":""} queued {showQueue?"▲":"▼"}
+          </button>
+          {showQueue&&<div style={{...S.card,borderColor:"#c7d2fe",padding:16}}>
+            <div style={{fontSize:11,color:"#6366f1",marginBottom:12}}>Copy these snippets into your ElevenLabs system prompt</div>
+            {queue.map((q,i)=><div key={i} style={{background:"#f9fafb",borderRadius:8,padding:12,marginBottom:8}}>
+              <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:8}}><CheckIcon size={14} color="#16a34a"/><span style={{fontSize:13,fontWeight:600}}>{q.section}</span></div>
+              <pre style={{fontSize:11,fontFamily:"monospace",background:"#111827",color:"#4ade80",padding:12,borderRadius:8,whiteSpace:"pre-wrap",lineHeight:1.6}}>{q.snippet}</pre>
+            </div>)}
+          </div>}
+        </div>}
+
+        {/* Input area */}
+        {!promptUpdate&&!processing&&<div style={{...S.card,padding:32,marginBottom:24}}>
+          <div style={{textAlign:"center",marginBottom:24}}>
+            <h2 style={{fontSize:20,fontWeight:700,marginBottom:4}}>{isRecording?"Listening...":"How should Nash improve?"}</h2>
+            <p style={{fontSize:13,color:"#9ca3af"}}>{isRecording?"Speak your instruction":inputMode==="type"?"Type what Nash should do differently":"Tap the mic and describe the change"}</p>
+          </div>
+
+          {/* Waveform for voice mode */}
+          {inputMode==="voice"&&<div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:2,height:64,marginBottom:24}}>
+            {Array.from({length:32}).map((_,i)=>{const c=16,dist=Math.abs(i-c)/c;const h=isRecording?Math.max(.05,Math.min(1,(1-dist*.7)*(audioLevel||.3)+Math.random()*.3)):.05;
+              return <div key={i} style={{width:6,borderRadius:3,height:`${h*100}%`,background:isRecording?"linear-gradient(to top,#6366f1,#a78bfa)":"#e5e7eb",transition:"height 0.15s ease"}}/>})}
+          </div>}
+
+          {isRecording&&<div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:8,marginBottom:16}}>
+            <div className="pulse" style={{width:8,height:8,borderRadius:4,background:"#ef4444"}}/>
+            <span style={{fontFamily:"monospace",fontSize:18,fontWeight:600}}>{Math.floor(recTime/60)}:{String(recTime%60).padStart(2,"0")}</span>
+          </div>}
+
+          {transcript&&(isRecording||inputMode==="voice")&&<div style={{marginBottom:24,background:"#f9fafb",borderRadius:12,padding:16,border:"1px solid #f3f4f6"}}>
+            <div style={{fontSize:11,fontWeight:600,color:"#9ca3af",textTransform:"uppercase",marginBottom:6}}>Live Transcript</div>
+            <p style={{fontSize:13,color:"#374151",lineHeight:1.6}}>{transcript}</p>
+          </div>}
+
+          {inputMode==="voice"?
+            <div style={{display:"flex",justifyContent:"center",marginBottom:16}}>
+              <button onClick={isRecording?stopRec:startRec} style={{width:80,height:80,borderRadius:40,border:"none",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",background:isRecording?"#ef4444":"#4f46e5",boxShadow:isRecording?"0 0 0 8px rgba(239,68,68,0.15)":"0 4px 14px rgba(79,70,229,0.3)",transform:isRecording?"scale(1.1)":"scale(1)",transition:"all 0.2s"}}>
+                {isRecording?<div style={{width:24,height:24,borderRadius:4,background:"#fff"}}/>:<MicIcon size={28} color="#fff"/>}
+              </button>
+            </div>
+          :
+            <div>
+              <textarea value={transcript} onChange={e=>setTranscript(e.target.value)} placeholder='e.g., "When someone asks about pricing, give a quick summary first instead of listing all three tiers."' style={{width:"100%",padding:16,borderRadius:12,border:"1px solid #e5e7eb",fontSize:14,resize:"vertical",lineHeight:1.6,fontFamily:"inherit",boxSizing:"border-box"}} rows={4} onFocus={e=>e.target.style.borderColor="#a5b4fc"} onBlur={e=>e.target.style.borderColor="#e5e7eb"}/>
+              <button onClick={handleTypeSubmit} disabled={!transcript.trim()} style={{width:"100%",marginTop:12,padding:"14px 0",borderRadius:12,border:"none",fontSize:14,fontWeight:600,cursor:transcript.trim()?"pointer":"not-allowed",color:"#fff",background:transcript.trim()?"#4f46e5":"#d1d5db",display:"flex",alignItems:"center",justifyContent:"center",gap:8}}>
+                <StarIcon filled size={16}/> Convert to Prompt Update
+              </button>
+            </div>
+          }
+
+          <div style={{display:"flex",justifyContent:"center",marginTop:12}}>
+            <button onClick={()=>setInputMode(inputMode==="type"?"voice":"type")} style={{fontSize:12,color:"#9ca3af",background:"none",border:"1px solid #e5e7eb",borderRadius:8,padding:"6px 14px",cursor:"pointer"}}>{inputMode==="type"?"Switch to Voice":"Switch to Type"}</button>
+          </div>
+
+          {!isRecording&&!transcript&&<div style={{marginTop:24}}>
+            <p style={{fontSize:12,color:"#d1d5db",textAlign:"center",marginBottom:10}}>Try one of these:</p>
+            <div style={{display:"flex",flexWrap:"wrap",gap:8,justifyContent:"center"}}>
+              {["Stop giving all three prices at once","Hang up on robocalls","Transfer mailbox requests immediately","Make the greeting shorter"].map(ex=>
+                <button key={ex} onClick={()=>setTranscript(ex)} style={{fontSize:12,padding:"6px 14px",borderRadius:99,background:"#f3f4f6",color:"#6b7280",border:"none",cursor:"pointer"}}>"{ex}"</button>
+              )}
+            </div>
+          </div>}
+        </div>}
+
+        {/* Processing */}
+        {processing&&<div style={{...S.card,padding:"48px 32px",textAlign:"center",marginBottom:24}}>
+          <div className="spin" style={{width:40,height:40,border:"3px solid #e0e7ff",borderTopColor:"#4f46e5",borderRadius:20,margin:"0 auto 16px"}}/>
+          <h3 style={{fontSize:17,fontWeight:600,marginBottom:4}}>Converting to prompt update...</h3>
+          <p style={{fontSize:13,color:"#9ca3af"}}>Analyzing your instruction</p>
+        </div>}
+
+        {/* Prompt update review */}
+        {promptUpdate&&<div style={{...S.card,padding:0,overflow:"hidden",marginBottom:24}}>
+          <div style={{padding:"14px 20px",borderBottom:"1px solid #f3f4f6",background:"linear-gradient(to right,#eef2ff,#f5f3ff)",display:"flex",alignItems:"center",justifyContent:"space-between"}}>
+            <div style={{display:"flex",alignItems:"center",gap:8}}><StarIcon filled size={16}/><span style={{fontWeight:700}}>Suggested Prompt Update</span><span style={S.badge(promptUpdate.confidence>=.8?"#dcfce7":"#fef9c3",promptUpdate.confidence>=.8?"#16a34a":"#ca8a04")}>{Math.round(promptUpdate.confidence*100)}% match</span></div>
+            <span style={S.badge("#e0e7ff","#4f46e5")}>{promptUpdate.section}</span>
+          </div>
+          <div style={{padding:20}}>
+            <div style={{marginBottom:16}}><div style={{display:"flex",alignItems:"center",gap:6,marginBottom:6}}><div style={{width:8,height:8,borderRadius:4,background:"#f87171"}}/><span style={S.detailLabel}>Current Behavior</span></div><p style={{fontSize:13,color:"#6b7280",background:"#fef2f2",borderRadius:8,padding:12,border:"1px solid #fecaca"}}>{promptUpdate.current}</p></div>
+            <div style={{textAlign:"center",padding:"4px 0"}}><ArrowDown size={18} color="#d1d5db"/></div>
+            <div style={{marginBottom:16}}><div style={{display:"flex",alignItems:"center",gap:6,marginBottom:6}}><div style={{width:8,height:8,borderRadius:4,background:"#4ade80"}}/><span style={S.detailLabel}>Suggested Change</span></div><p style={{fontSize:13,color:"#6b7280",background:"#f0fdf4",borderRadius:8,padding:12,border:"1px solid #bbf7d0"}}>{promptUpdate.change}</p></div>
+            <div><div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:6}}><div style={{display:"flex",alignItems:"center",gap:6}}><BulbIcon size={14} color="#f59e0b"/><span style={S.detailLabel}>Prompt Snippet</span></div></div>
+              <pre style={{fontSize:12,fontFamily:"monospace",background:"#111827",color:"#4ade80",padding:16,borderRadius:8,whiteSpace:"pre-wrap",lineHeight:1.6}}>{promptUpdate.snippet}</pre>
+            </div>
+          </div>
+          <div style={{padding:"14px 20px",borderTop:"1px solid #f3f4f6",background:"#f9fafb",display:"flex",justifyContent:"flex-end",gap:8}}>
+            <button onClick={handleReject} style={{display:"flex",alignItems:"center",gap:6,padding:"8px 16px",borderRadius:10,fontSize:13,fontWeight:600,color:"#6b7280",background:"none",border:"1px solid #e5e7eb",cursor:"pointer"}}><XIcon size={14} color="#6b7280"/> Discard</button>
+            <button onClick={()=>handleApprove(promptUpdate.snippet)} style={{display:"flex",alignItems:"center",gap:6,padding:"8px 20px",borderRadius:10,fontSize:13,fontWeight:600,color:"#fff",background:"#4f46e5",border:"none",cursor:"pointer"}}><CheckIcon size={14} color="#fff"/> Approve</button>
+          </div>
+        </div>}
+
+        {/* Training history */}
+        <div style={{...S.card,padding:0,overflow:"hidden"}}>
+          <div style={{padding:"14px 20px",borderBottom:"1px solid #f3f4f6"}}><h3 style={{fontWeight:700,fontSize:15}}>Training History</h3><p style={{fontSize:12,color:"#9ca3af",marginTop:2}}>{trainHistory.length} notes processed</p></div>
+          <div style={{padding:"4px 20px"}}>
+            {trainHistory.map(h=><div key={h.id} style={{display:"flex",alignItems:"flex-start",gap:12,padding:"12px 0",borderBottom:"1px solid #f9fafb"}}>
+              <div style={{marginTop:2,width:24,height:24,borderRadius:12,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,background:h.status==="approved"?"#dcfce7":"#fee2e2",color:h.status==="approved"?"#16a34a":"#dc2626"}}>{h.status==="approved"?<CheckIcon size={12} color="#16a34a"/>:<XIcon size={12} color="#dc2626"/>}</div>
+              <div style={{flex:1,minWidth:0}}>
+                <div style={{display:"flex",alignItems:"center",gap:8}}><span style={{fontSize:13,fontWeight:600}}>{h.section}</span><span style={S.badge(h.status==="approved"?"#dcfce7":"#fee2e2",h.status==="approved"?"#16a34a":"#dc2626")}>{h.status}</span></div>
+                <p style={{fontSize:12,color:"#9ca3af",marginTop:2,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>"{h.text}"</p>
+                <span style={{fontSize:11,color:"#d1d5db"}}>{h.time}</span>
+              </div>
+            </div>)}
+          </div>
+        </div>
+      </div>}
+
+      {/* ═══ SUGGESTIONS ═══ */}
+      {tab==="improve"&&<div>
+        <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:16}}>
+          <div><h2 style={{fontSize:17,fontWeight:700}}>AI Improvement Suggestions</h2><p style={{fontSize:12,color:"#9ca3af",marginTop:2}}>{suggestions.filter(s=>s.status==="open").length} open items based on call analysis</p></div>
+        </div>
+        {suggestions.map(s=>{
+          const pc={high:"#ef4444",medium:"#f59e0b",low:"#6b7280"}[s.priority];
+          return <div key={s.id} style={{...S.card,marginBottom:8,padding:18}}>
+            <div style={{display:"flex",gap:12}}>
+              <div style={{width:8,height:8,borderRadius:4,background:pc,marginTop:6,flexShrink:0}}/>
+              <div style={{flex:1}}>
+                <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:6,flexWrap:"wrap"}}>
+                  <span style={{fontSize:14,fontWeight:600}}>{s.issue}</span>
+                  <span style={S.badge(pc+"18",pc)}>{s.priority}</span>
+                  <span style={S.badge(s.status==="open"?"#dbeafe":"#dcfce7",s.status==="open"?"#2563eb":"#16a34a")}>{s.status}</span>
+                </div>
+                <p style={{fontSize:12,color:"#6b7280",marginBottom:10}}>{s.desc}</p>
+                <div style={{background:"#f9fafb",borderRadius:8,padding:12,border:"1px solid #f3f4f6"}}>
+                  <div style={{display:"flex",alignItems:"center",gap:6,marginBottom:6}}><BulbIcon size={12} color="#f59e0b"/><span style={{fontSize:11,fontWeight:600,color:"#6b7280"}}>Suggestion</span></div>
+                  <p style={{fontSize:12,color:"#374151",lineHeight:1.6}}>{s.suggestion}</p>
+                </div>
+                <button onClick={()=>setSuggestions(prev=>prev.map(x=>x.id===s.id?{...x,status:x.status==="open"?"resolved":"open"}:x))} style={{marginTop:10,fontSize:12,fontWeight:600,padding:"6px 14px",borderRadius:8,background:"#eef2ff",color:"#4f46e5",border:"none",cursor:"pointer"}}>{s.status==="open"?"Mark Resolved":"Reopen"}</button>
+              </div>
+            </div>
+          </div>;
+        })}
+
+        <h2 style={{fontSize:17,fontWeight:700,marginTop:32,marginBottom:16}}>Current Agent Config</h2>
+        <div style={{...S.card,padding:24}}>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:16}}>
+            {[["Agent","Music City Work Club"],["Phone","(615) 207-0000"],["Voice","Eric — Smooth, Trustworthy (Expressive)"],["LLM","Gemini 2.5 Flash"],["Transfer Number","(615) 394-6699"],["Knowledge Base","MCWC Knowledge Base (6.7 kB)"]].map(([k,v])=><div key={k}><div style={S.detailLabel}>{k}</div><div style={{fontSize:13,fontWeight:500}}>{v}</div></div>)}
+            <div style={{gridColumn:"span 2"}}><div style={S.detailLabel}>Status</div><div style={{fontSize:13,fontWeight:500,display:"flex",alignItems:"center",gap:8}}><div style={{width:8,height:8,borderRadius:4,background:"#22c55e"}}/>Published — Live 100%</div></div>
+          </div>
+        </div>
+      </div>}
+    </div>
+  </div>;
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+</script>
+</body>
+</html>
